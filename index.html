@@ -1822,7 +1822,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
+<script defer src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
 <script>
 (function(){
   'use strict';
@@ -2901,6 +2901,10 @@
            the SDK notice and fall back to long polling. */
         fbDb.settings({ experimentalAutoDetectLongPolling: true });
       } catch (e) {}
+      /* Speed: keep Firestore data in the browser (IndexedDB) so
+         reopening the chat shows cached messages at once and only
+         new messages sync, instead of refetching everything. */
+      try { fbDb.enablePersistence({ synchronizeTabs: true }).catch(function(){}); } catch (e) {}
       fbOK = true;
       /* Auth persists across page loads (the app's behaviour):
          a returning customer stays signed in. */
@@ -2919,6 +2923,11 @@
   var cvAttached = null; /* {b64, url} — a photo waiting in the composer */
   var cvAttachExtra = []; /* more picked photos, sent as their own messages */
   var cvMsgsCache = [], cvAnnCache = [], cvMsgById = {}, cvAnnById = {}, cvInvCache = [];
+  /* Speed: first page is the newest 50 messages (was 200, many
+     carrying inline base64 photos/voice); scrolling to the top
+     loads 50 older at a time. Same data, same order. */
+  var cvMsgLimit = 50, cvMsgLoadingOlder = false, cvMsgExhausted = false;
+  var cvRenderKeep = null; /* {height, top} while older page loads */
   var CV_EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
   function cvShowState(name){
@@ -3447,6 +3456,29 @@
   });
 
   /* ---------- the chat itself (chat_screen.dart) ---------- */
+  function cvListenMsgs(uid){
+    if (cvMsgsUnsub){ cvMsgsUnsub(); cvMsgsUnsub = null; }
+    cvMsgsUnsub = fbDb.collection('chats').doc(uid).collection('messages')
+      .orderBy('at', 'desc').limit(cvMsgLimit).onSnapshot(function(qs){
+        var docs = [];
+        qs.forEach(function(doc){ docs.push({ id: doc.id, data: doc.data() }); });
+        if (docs.length < cvMsgLimit) cvMsgExhausted = true;
+        cvMsgLoadingOlder = false;
+        docs.reverse(); /* displayed oldest -> newest */
+        cvMsgsCache = docs;
+        cvRenderMsgs();
+      }, function(){ cvMsgLoadingOlder = false; cvRenderKeep = null; });
+  }
+  function cvListenAnn(){
+    if (cvAnnUnsub || !fbOK) return;
+    cvAnnUnsub = fbDb.collection('announcements')
+      .orderBy('at', 'desc').limit(50).onSnapshot(function(qs){
+        var docs = [];
+        qs.forEach(function(doc){ docs.push({ id: doc.id, data: doc.data() }); });
+        cvAnnCache = docs;
+        cvRenderAnn();
+      }, function(){});
+  }
   function cvEnterMain(){
     if (cvMainActive || !cvUser) { if (cvMainActive) cvShowState('cvMain'); return; }
     cvMainActive = true;
@@ -3461,31 +3493,22 @@
     cvHb = setInterval(function(){ if (cvMainActive && cvUser) cvPresence(cvUser.uid, true); }, 45000);
     cvThreadUnsub = fbDb.collection('chats').doc(uid).onSnapshot(function(snap){
       var d = snap.data() || {};
+      var wasTyping = cvBotTyping(), wasRead = (cvSinceOwner === 0);
       cvSinceOwner = (typeof d.sinceOwner === 'number') ? d.sinceOwner : 0;
       cvBotTypingAt = (typeof d.botTypingAt === 'number') ? d.botTypingAt : 0;
       if ((d.userUnread || 0) > 0 && cvUser){
         fbDb.collection('chats').doc(cvUser.uid).set({ userUnread: 0 }, { merge: true }).catch(function(){});
       }
       cvRenderOwnerStatus();
-      /* The typing bubble lives at the bottom of the list —
-         re-render so it appears/disappears with the stamp. */
-      if (cvMsgsCache.length) cvRenderMsgs();
+      /* The typing bubble / read ticks live in the list, but a
+         full re-render rebuilds every photo — only re-render
+         when one of those two visible states actually changes. */
+      if (cvMsgsCache.length && (wasTyping !== cvBotTyping() || wasRead !== (cvSinceOwner === 0))) cvRenderMsgs();
     }, function(){});
-    cvMsgsUnsub = fbDb.collection('chats').doc(uid).collection('messages')
-      .orderBy('at', 'desc').limit(200).onSnapshot(function(qs){
-        var docs = [];
-        qs.forEach(function(doc){ docs.push({ id: doc.id, data: doc.data() }); });
-        docs.reverse(); /* displayed oldest -> newest */
-        cvMsgsCache = docs;
-        cvRenderMsgs();
-      }, function(){});
-    cvAnnUnsub = fbDb.collection('announcements')
-      .orderBy('at', 'desc').limit(50).onSnapshot(function(qs){
-        var docs = [];
-        qs.forEach(function(doc){ docs.push({ id: doc.id, data: doc.data() }); });
-        cvAnnCache = docs;
-        cvRenderAnn();
-      }, function(){});
+    cvMsgLimit = 50; cvMsgLoadingOlder = false; cvMsgExhausted = false;
+    cvListenMsgs(uid);
+    /* Announcements load lazily on first opening that tab, so
+       opening the chat does not also download 50 posts. */
     /* SAMPLE calls (chat_screen.dart _listenForCalls): while the
        chat is open, watch my own call document — an owner call
        rings on this page only while it is open. */
@@ -3557,8 +3580,21 @@
     if (tab === 'chat'){
       var w = $('cvMsgs');
       w.scrollTop = w.scrollHeight;
+    } else {
+      cvListenAnn();
     }
   }
+  /* Scroll near the top -> load the next 50 older messages,
+     keeping the reading position where it was. */
+  $('cvMsgs').addEventListener('scroll', function(){
+    var w = $('cvMsgs');
+    if (!cvMainActive || !cvUser || cvMsgLoadingOlder || cvMsgExhausted) return;
+    if (w.scrollTop > 100 || cvMsgsCache.length < cvMsgLimit) return;
+    cvMsgLoadingOlder = true;
+    cvRenderKeep = { height: w.scrollHeight, top: w.scrollTop, count: cvMsgsCache.length };
+    cvMsgLimit += 50;
+    cvListenMsgs(cvUser.uid);
+  });
   $('cvTabChatBtn').addEventListener('click', function(){ cvSwitchTab('chat'); });
   $('cvTabAnnBtn').addEventListener('click', function(){ cvSwitchTab('ann'); });
 
@@ -3724,7 +3760,7 @@
         if (m.once === true && (m.opened === true || !m.img)){
           return '<span class="cv-opened"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5 11 15l4.5-5.5"/></svg>' + esc(S().viewOnceOpened) + '</span>';
         }
-        var h = '<span class="cv-imgwrap"><img class="cv-msgimg" data-viewimg="' + esc(id) + '" src="' + cvB64Src(m.img, 'image') + '" alt="" />';
+        var h = '<span class="cv-imgwrap"><img class="cv-msgimg" loading="lazy" decoding="async" data-viewimg="' + esc(id) + '" src="' + cvB64Src(m.img, 'image') + '" alt="" />';
         if (m.once === true){
           h += '<span class="cv-oncebadge"><b>1</b>' + esc(S().viewOnce) + '</span>';
         }
@@ -3749,6 +3785,8 @@
   }
   function cvRenderMsgs(){
     var wrap = $('cvMsgs');
+    var prevTop = wrap.scrollTop, prevHeight = wrap.scrollHeight;
+    var nearBottom = (prevHeight - prevTop - wrap.clientHeight) < 160;
     wrap.innerHTML = '';
     cvMsgById = {};
     var visible = cvMsgsCache.filter(function(it){
@@ -3842,7 +3880,16 @@
       trow.innerHTML = '<span class="cv-typing"><i></i><i></i><i></i></span>';
       wrap.appendChild(trow);
     }
-    wrap.scrollTop = wrap.scrollHeight;
+    if (cvRenderKeep && visible.length > cvRenderKeep.count){
+      wrap.scrollTop = cvRenderKeep.top + (wrap.scrollHeight - cvRenderKeep.height);
+      cvRenderKeep = null;
+    } else if (nearBottom || !prevHeight){
+      wrap.scrollTop = wrap.scrollHeight;
+    } else {
+      /* Reading older messages: a new arrival must not yank
+         the list to the bottom. */
+      wrap.scrollTop = prevTop;
+    }
   }
   /* Long-press (and right-click) on a message opens the app's
      action sheet: reaction pill + Reply / Sticker / Download /
@@ -3901,7 +3948,7 @@
       else if (m.type === 'image'){
         /* The app's photo size (message_widgets.dart): 210 wide,
            natural aspect — never stretched to the card width. */
-        h += '<img class="cv-msgimg" src="' + cvB64Src(m.img, 'image') + '" alt="" />';
+        h += '<img class="cv-msgimg" loading="lazy" decoding="async" src="' + cvB64Src(m.img, 'image') + '" alt="" />';
         if (m.text) h += '<div class="cv-caption">' + cvLinkify(String(m.text)) + '</div>';
         if (m.url) h += '<a class="cv-imgurl" href="' + esc(String(m.url)) + '" target="_blank" rel="noopener">' + esc(String(m.url)) + '</a>';
       }
