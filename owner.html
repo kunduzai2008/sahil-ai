@@ -222,6 +222,7 @@
       var head = String(b64).slice(0, 24);
       if (head.indexOf('GkXf') === 0) mime = 'audio/webm';
       else if (head.indexOf('T2dn') === 0) mime = 'audio/ogg';
+      else if (head.indexOf('SUQz') === 0 || head.indexOf('//') === 0) mime = 'audio/mpeg';
       else mime = 'audio/mp4';
     } else if (String(b64).indexOf('iVBOR') === 0) mime = 'image/png';
     return 'data:' + mime + ';base64,' + b64;
