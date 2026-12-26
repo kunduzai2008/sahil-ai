@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ps">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Sahil Ai — Owner Inbox</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b2530;background:#ece5dd}
+  button{font:inherit;cursor:pointer}
+  [hidden]{display:none!important}
+
+  /* ---------- sign-in ---------- */
+  #loginView{min-height:100%;display:grid;place-items:center;padding:20px;background:#ece5dd}
+  .login-card{background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(11,20,26,.18);padding:28px 24px;width:min(380px,100%)}
+  .login-card h1{font-size:20px;margin:0 0 4px}
+  .login-card p{margin:0 0 18px;color:#54656f;font-size:14px}
+  .login-card label{display:block;font-size:13px;font-weight:600;color:#54656f;margin:12px 0 5px}
+  .login-card input{width:100%;padding:12px 14px;border:1.5px solid #d1d7db;border-radius:10px;font-size:16px;outline:none}
+  .login-card input:focus{border-color:#00a884}
+  #loginBtn{width:100%;margin-top:20px;padding:13px;border:0;border-radius:26px;background:#00a884;color:#fff;font-size:16px;font-weight:700}
+  #loginBtn:disabled{opacity:.55;cursor:default}
+  #loginErr{color:#c62828;font-size:14px;margin-top:12px;min-height:18px}
+
+  /* ---------- app shell ---------- */
+  #appView{height:100dvh;display:flex}
+  #listPane{width:380px;flex:0 0 380px;background:#fff;border-inline-end:1px solid #d1d7db;display:flex;flex-direction:column;min-height:0}
+  #threadPane{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#ece5dd}
+  .head{background:#fff;min-height:60px;display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid #e9edef;flex:none}
+  .head .avatar{width:40px;height:40px}
+  .head-t{flex:1;min-width:0}
+  .head-t b{display:block;font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .head-t span{display:block;font-size:12px;color:#54656f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .head-t span.on{color:#00a884}
+  .iconbtn{border:0;background:none;color:#54656f;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none}
+  .iconbtn:hover{background:#f0f2f5}
+  #backBtn{display:none}
+
+  .tools{padding:10px 12px;border-bottom:1px solid #e9edef;display:flex;gap:8px;align-items:center;flex:none}
+  #search{flex:1;padding:9px 14px;border:0;border-radius:10px;background:#f0f2f5;font-size:15px;outline:none;min-width:0}
+  .chip{border:1.5px solid #d1d7db;background:#fff;border-radius:16px;padding:6px 12px;font-size:13px;font-weight:600;color:#54656f;flex:none}
+  .chip.on{background:#00a884;border-color:#00a884;color:#fff}
+
+  #chatList{overflow-y:auto;flex:1;min-height:0}
+  .chat-row{display:flex;gap:12px;align-items:center;width:100%;text-align:start;border:0;background:#fff;padding:10px 14px;border-bottom:1px solid #f0f2f5}
+  .chat-row:hover{background:#f5f6f6}
+  .chat-row.sel{background:#f0f2f5}
+  .avatar{width:48px;height:48px;border-radius:50%;background:#0a2e4f;color:#fff;display:grid;place-items:center;font-size:19px;font-weight:700;flex:none;overflow:hidden}
+  .avatar img{width:100%;height:100%;object-fit:cover}
+  .chat-main{flex:1;min-width:0}
+  .chat-top{display:flex;align-items:baseline;gap:8px}
+  .chat-name{flex:1;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-row.unread .chat-name{font-weight:800}
+  .chat-time{font-size:12px;color:#7a8794;flex:none}
+  .chat-row.unread .chat-time{color:#00a884;font-weight:700}
+  .chat-sub{display:flex;align-items:center;gap:6px;margin-top:2px}
+  .chat-last{flex:1;font-size:14px;color:#54656f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-row.unread .chat-last{color:#1b2530;font-weight:600}
+  .ticks{color:#53bdeb;font-size:12px;font-weight:800;flex:none}
+  .badge{background:#25d366;color:#fff;border-radius:12px;min-width:22px;height:22px;padding:0 6px;display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+  .empty{padding:32px 20px;text-align:center;color:#54656f;font-size:15px}
+  #listStatus{padding:8px 14px;font-size:12.5px;color:#7a8794;border-top:1px solid #e9edef;flex:none}
+
+  /* ---------- thread ---------- */
+  #msgs{flex:1;overflow-y:auto;padding:16px 6% 10px;min-height:0}
+  .dayrow{text-align:center;margin:4px 0 12px}
+  .daychip{background:#fff8dc;border-radius:9px;padding:5px 12px;font-size:12.5px;color:#54656f;box-shadow:0 1px 1px rgba(11,20,26,.13)}
+  .row{display:flex;margin:3px 0}
+  .row.mine{justify-content:flex-end}
+  .row.theirs{justify-content:flex-start}
+  .row.center{justify-content:center}
+  .bub{max-width:78%;border-radius:12px;padding:7px 10px 5px;font-size:15.5px;line-height:1.45;box-shadow:0 1px 1px rgba(11,20,26,.13);overflow-wrap:anywhere;white-space:pre-wrap}
+  .theirs .bub{background:#fff}
+  .mine .bub{background:#d9fdd3}
+  .botchip{display:inline-block;background:#00a884;color:#fff;border-radius:8px;padding:1px 8px;font-size:11.5px;font-weight:700;margin-bottom:4px}
+  .mtime{text-align:end;font-size:10.5px;color:#7a8794;margin-top:3px;white-space:nowrap}
+  .mtime .ticks{color:#8696a0;font-size:11px}
+  .mtime .ticks.read{color:#53bdeb}
+  .sticker{font-size:52px;line-height:1.1}
+  .msgimg{max-width:min(320px,100%);border-radius:8px;display:block;cursor:pointer}
+  .caption{margin-top:5px}
+  .voice{display:flex;align-items:center;gap:9px;min-width:190px}
+  .voice audio{height:36px;max-width:230px}
+  .dur{font-size:12.5px;color:#54656f}
+  .filerow{display:flex;align-items:center;gap:9px;border:0;background:none;padding:2px;text-align:start;color:#1b2530}
+  .filerow b{display:block;font-size:14.5px}
+  .filerow small{color:#7a8794}
+  .note-msg{background:#fff;border-radius:9px;padding:6px 12px;font-size:13.5px;color:#54656f;box-shadow:0 1px 1px rgba(11,20,26,.13)}
+  .quote{border-inline-start:4px solid #00a884;background:rgba(0,0,0,.05);border-radius:6px;padding:5px 9px;margin-bottom:5px;font-size:13.5px}
+  .quote b{display:block;color:#00a884;font-size:12.5px}
+  a{color:#027eb5}
+
+  .composer{flex:none;display:flex;align-items:flex-end;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+  .composer .pill{flex:1;background:#fff;border-radius:26px;display:flex;align-items:center;padding:4px 8px 4px 18px;box-shadow:0 1px 2px rgba(11,20,26,.15)}
+  #replyInput{flex:1;border:0;outline:none;resize:none;font:inherit;font-size:16px;max-height:130px;padding:9px 0;background:none;min-width:0}
+  #sendBtn{width:48px;height:48px;border-radius:50%;border:0;background:#00a884;color:#fff;display:grid;place-items:center;flex:none;box-shadow:0 1px 2px rgba(11,20,26,.2)}
+  #sendBtn:disabled{opacity:.5;cursor:default}
+  #sendStatus{flex:none;padding:0 16px 6px;font-size:13px;color:#c62828;min-height:0}
+  #sendStatus.ok{color:#00a884}
+
+  @media (max-width:760px){
+    #listPane{width:100%;flex:1 1 auto;border-inline-end:0}
+    #threadPane{display:none;width:100%}
+    body.in-thread #listPane{display:none}
+    body.in-thread #threadPane{display:flex}
+    #backBtn{display:grid}
+    #msgs{padding-inline:12px}
+    .bub{max-width:86%}
+  }
+</style>
+</head>
+<body>
+
+<!-- Sign-in: owner account only. No credentials in this file. -->
+<section id="loginView">
+  <form class="login-card" id="loginForm">
+    <h1>Sahil Ai — Owner Inbox</h1>
+    <p>د مشتریانو پیغامونه · Customer messages</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" value="owner@kunduzai.app" required>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button id="loginBtn" type="submit">Sign in</button>
+    <div id="loginErr" role="alert"></div>
+  </form>
+</section>
+
+<section id="appView" hidden>
+  <aside id="listPane">
+    <div class="head">
+      <div class="head-t"><b>Sahil Ai</b><span id="unreadSummary">…</span></div>
+      <button class="iconbtn" id="signOutBtn" type="button" title="Sign out" aria-label="Sign out">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+      </button>
+    </div>
+    <div class="tools">
+      <input id="search" type="search" placeholder="Search name…" aria-label="Search name">
+      <button class="chip" id="unreadOnlyBtn" type="button" aria-pressed="false">Unread</button>
+    </div>
+    <div id="chatList"><p class="empty">Loading…</p></div>
+    <div id="listStatus"></div>
+  </aside>
+
+  <main id="threadPane">
+    <div class="head">
+      <button class="iconbtn" id="backBtn" type="button" aria-label="Back">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <span class="avatar" id="threadAvatar">?</span>
+      <div class="head-t">
+        <b id="threadName">Select a customer</b>
+        <span id="threadSub"></span>
+      </div>
+      <button class="chip" id="markReadBtn" type="button" hidden>Mark read</button>
+    </div>
+    <div id="msgs"><p class="empty">Select a customer from the list.</p></div>
+    <div id="sendStatus" role="status"></div>
+    <form class="composer" id="replyForm">
+      <div class="pill">
+        <textarea id="replyInput" rows="1" placeholder="Message…" aria-label="Reply" disabled></textarea>
+      </div>
+      <button id="sendBtn" type="submit" aria-label="Send" disabled>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4 21.8 12 3.4 3.6l2.9 6.9L17 12 6.3 13.5z"/></svg>
+      </button>
+    </form>
+  </main>
+</section>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  /* Same Firebase project/config as index.html (kunduz-ai).
+     This config is public client config, not a credential;
+     access is guarded by Firebase Auth + Firestore rules. */
+  var FB_CFG = {
+    apiKey: 'AIzaSyCLVDtNDJTw3irUbcIzv1oSx5enlAq8Dl0',
+    authDomain: 'kunduz-ai.firebaseapp.com',
+    projectId: 'kunduz-ai',
+    storageBucket: 'kunduz-ai.firebasestorage.app',
+    messagingSenderId: '808769758410'
+  };
+  var OWNER_EMAIL = 'owner@kunduzai.app';
+
+  firebase.initializeApp(FB_CFG);
+  var auth = firebase.auth();
+  var db = firebase.firestore();
+  try { db.settings({ experimentalAutoDetectLongPolling: true }); } catch (e) {}
+  try { db.enablePersistence({ synchronizeTabs: true }).catch(function(){}); } catch (e) {}
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function fsTS(){ return firebase.firestore.FieldValue.serverTimestamp(); }
+  function fsInc(n){ return firebase.firestore.FieldValue.increment(n); }
+  function toDate(v){ return (v && v.toDate) ? v.toDate() : null; }
+  function pad(n){ return String(n).padStart(2, '0'); }
+  function timeTxt(d){ return d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : ''; }
+  function listTimeTxt(d){
+    if (!d) return '';
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var diff = Math.round((today - day) / 86400000);
+    if (diff === 0) return timeTxt(d);
+    if (diff === 1) return 'Yesterday';
+    return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
+  }
+  function b64Src(b64, kind){
+    if (!b64) return '';
+    if (String(b64).indexOf('data:') === 0) return String(b64);
+    var mime = 'image/jpeg';
+    if (kind === 'voice'){
+      var head = String(b64).slice(0, 24);
+      if (head.indexOf('GkXf') === 0) mime = 'audio/webm';
+      else if (head.indexOf('T2dn') === 0) mime = 'audio/ogg';
+      else mime = 'audio/mp4';
+    } else if (String(b64).indexOf('iVBOR') === 0) mime = 'image/png';
+    return 'data:' + mime + ';base64,' + b64;
+  }
+  function linkify(text){
+    return esc(text).replace(/(https?:\/\/[^\s<]+)/g,
+      '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  }
+
+  var chats = [];            /* [{id, data}] newest first */
+  var chatsUnsub = null;
+  var msgsUnsub = null;
+  var currentUid = null;
+  var currentChat = null;    /* thread doc data of open chat */
+  var msgById = {};
+  var unreadOnly = false;
+  var sending = false;
+
+  /* ---------------- sign-in ---------------- */
+  $('loginForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var email = $('email').value.trim().toLowerCase();
+    $('loginErr').textContent = '';
+    if (email !== OWNER_EMAIL){
+      $('loginErr').textContent = 'Owner account only.';
+      return;
+    }
+    $('loginBtn').disabled = true;
+    auth.signInWithEmailAndPassword(email, $('password').value)
+      .catch(function(err){
+        $('loginBtn').disabled = false;
+        $('loginErr').textContent =
+          (err && (err.code === 'auth/invalid-credential' ||
+                   err.code === 'auth/wrong-password' ||
+                   err.code === 'auth/user-not-found'))
+            ? 'Wrong email or password.'
+            : 'Sign-in failed. Check internet and try again.';
+      });
+  });
+  $('signOutBtn').addEventListener('click', function(){ auth.signOut(); });
+
+  auth.onAuthStateChanged(function(user){
+    if (user && String(user.email || '').toLowerCase() !== OWNER_EMAIL){
+      /* Signed in as a customer: this page is owner-only. */
+      auth.signOut();
+      $('loginErr').textContent = 'Owner account only.';
+      user = null;
+    }
+    $('loginBtn').disabled = false;
+    if (user){
+      $('password').value = '';
+      $('loginView').hidden = true;
+      $('appView').hidden = false;
+      listenChats();
+    } else {
+      stopAll();
+      $('appView').hidden = true;
+      $('loginView').hidden = false;
+      document.body.classList.remove('in-thread');
+    }
+  });
+
+  function stopAll(){
+    if (chatsUnsub){ chatsUnsub(); chatsUnsub = null; }
+    if (msgsUnsub){ msgsUnsub(); msgsUnsub = null; }
+    chats = []; currentUid = null; currentChat = null;
+  }
+
+  /* ---------------- chat list ---------------- */
+  function listenChats(){
+    if (chatsUnsub) return;
+    chatsUnsub = db.collection('chats')
+      .orderBy('lastAt', 'desc').limit(100)
+      .onSnapshot(function(qs){
+        chats = [];
+        qs.forEach(function(doc){ chats.push({ id: doc.id, data: doc.data() || {} }); });
+        renderList();
+        if (currentUid){
+          var cur = chats.filter(function(c){ return c.id === currentUid; })[0];
+          if (cur){ currentChat = cur.data; renderThreadHead(); }
+        }
+      }, function(err){
+        $('listStatus').textContent = 'Could not load chats: ' + ((err && err.code) || 'error');
+      });
+  }
+
+  function avatarHtml(data, cls){
+    var name = String(data.name || '').trim();
+    if (data.photo){
+      return '<span class="avatar ' + (cls || '') + '"><img alt="" src="' +
+        esc(b64Src(data.photo, 'image')) + '"></span>';
+    }
+    return '<span class="avatar ' + (cls || '') + '">' +
+      esc(name ? name.charAt(0) : '?') + '</span>';
+  }
+
+  function renderList(){
+    var q = $('search').value.trim().toLowerCase();
+    var unreadPeople = 0, unreadMsgs = 0;
+    chats.forEach(function(c){
+      var u = Number(c.data.ownerUnread) || 0;
+      if (u > 0){ unreadPeople++; unreadMsgs += u; }
+    });
+    $('unreadSummary').textContent = unreadPeople
+      ? unreadMsgs + ' unread · ' + unreadPeople + (unreadPeople === 1 ? ' customer' : ' customers')
+      : 'No unread messages';
+    $('unreadSummary').className = unreadPeople ? 'on' : '';
+
+    var rows = chats.filter(function(c){
+      var u = Number(c.data.ownerUnread) || 0;
+      if (unreadOnly && !(u > 0)) return false;
+      if (q && String(c.data.name || '').toLowerCase().indexOf(q) === -1 &&
+              String(c.data.phone || '').indexOf(q) === -1) return false;
+      return true;
+    });
+
+    if (!rows.length){
+      $('chatList').innerHTML = '<p class="empty">' +
+        (chats.length ? 'No chats match.' : 'No chats yet.') + '</p>';
+    } else {
+      $('chatList').innerHTML = rows.map(function(c){
+        var d = c.data;
+        var u = Number(d.ownerUnread) || 0;
+        var name = String(d.name || '').trim() || '(no name)';
+        return '<button type="button" class="chat-row' + (u > 0 ? ' unread' : '') +
+          (c.id === currentUid ? ' sel' : '') + '" data-uid="' + esc(c.id) + '">' +
+          avatarHtml(d) +
+          '<span class="chat-main">' +
+            '<span class="chat-top"><span class="chat-name" dir="auto">' + esc(name) + '</span>' +
+            '<span class="chat-time">' + esc(listTimeTxt(toDate(d.lastAt))) + '</span></span>' +
+            '<span class="chat-sub">' +
+              (d.lastFrom === 'owner' ? '<span class="ticks">✓✓</span>' : '') +
+              '<span class="chat-last" dir="auto">' + esc(d.lastText || '') + '</span>' +
+              (u > 0 ? '<span class="badge">' + (u > 99 ? '99+' : u) + '</span>' : '') +
+            '</span>' +
+          '</span></button>';
+      }).join('');
+    }
+    $('listStatus').textContent = chats.length + ' chats · newest first';
+  }
+
+  $('search').addEventListener('input', renderList);
+  $('unreadOnlyBtn').addEventListener('click', function(){
+    unreadOnly = !unreadOnly;
+    this.classList.toggle('on', unreadOnly);
+    this.setAttribute('aria-pressed', String(unreadOnly));
+    renderList();
+  });
+  $('chatList').addEventListener('click', function(e){
+    var row = e.target.closest('[data-uid]');
+    if (row) openThread(row.getAttribute('data-uid'));
+  });
+
+  /* ---------------- thread ---------------- */
+  function renderThreadHead(){
+    if (!currentChat) return;
+    var name = String(currentChat.name || '').trim() || '(no name)';
+    $('threadName').textContent = name;
+    var u = Number(currentChat.ownerUnread) || 0;
+    var sub = String(currentChat.phone || '');
+    if (u > 0) sub += (sub ? ' · ' : '') + u + ' unread';
+    $('threadSub').textContent = sub;
+    $('threadSub').className = u > 0 ? 'on' : '';
+    $('threadAvatar').outerHTML = avatarHtml(currentChat).replace(
+      'class="avatar', 'id="threadAvatar" class="avatar');
+    $('markReadBtn').hidden = !(u > 0);
+  }
+
+  function openThread(uid){
+    currentUid = uid;
+    var cur = chats.filter(function(c){ return c.id === uid; })[0];
+    currentChat = cur ? cur.data : {};
+    document.body.classList.add('in-thread');
+    renderList();
+    renderThreadHead();
+    setSendStatus('', false);
+    $('replyInput').disabled = false;
+    $('sendBtn').disabled = false;
+    $('msgs').innerHTML = '<p class="empty">Loading…</p>';
+
+    if (msgsUnsub){ msgsUnsub(); msgsUnsub = null; }
+    msgsUnsub = db.collection('chats').doc(uid).collection('messages')
+      .orderBy('at', 'desc').limit(50)
+      .onSnapshot(function(qs){
+        var docs = [];
+        qs.forEach(function(doc){ docs.push({ id: doc.id, data: doc.data() || {} }); });
+        docs.reverse(); /* oldest -> newest */
+        renderMsgs(docs);
+      }, function(err){
+        $('msgs').innerHTML = '<p class="empty">Could not load messages: ' +
+          esc((err && err.code) || 'error') + '</p>';
+      });
+  }
+
+  $('backBtn').addEventListener('click', function(){
+    document.body.classList.remove('in-thread');
+  });
+
+  function contentHtml(id, m){
+    switch (m.type){
+      case 'sticker':
+        return '<span class="sticker">' + esc(m.text || '') + '</span>';
+      case 'image': {
+        if (m.once === true && (m.opened === true || !m.img))
+          return '<span>① View-once photo (opened)</span>';
+        var h = '<img class="msgimg" loading="lazy" decoding="async" alt="" src="' +
+          esc(b64Src(m.img, 'image')) + '">';
+        if (m.text) h += '<div class="caption" dir="auto">' + linkify(m.text) + '</div>';
+        if (m.url) h += '<div><a href="' + esc(m.url) + '" target="_blank" rel="noopener">' + esc(m.url) + '</a></div>';
+        return h;
+      }
+      case 'voice': {
+        if (m.once === true && (m.opened === true || !m.audio))
+          return '<span>① View-once voice (opened)</span>';
+        var dur = Number(m.dur) || 0;
+        return '<span class="voice"><audio controls preload="metadata" src="' +
+          esc(b64Src(m.audio, 'voice')) + '"></audio>' +
+          '<span class="dur">' + Math.floor(dur / 60) + ':' + pad(dur % 60) + '</span></span>';
+      }
+      case 'link':
+        return '<a href="' + esc(m.url || '') + '" target="_blank" rel="noopener">' +
+          esc(m.title || m.url || '') + '</a>' +
+          (m.title && m.url ? '<div><small>' + esc(m.url) + '</small></div>' : '');
+      case 'file': {
+        var size = Number(m.size) || 0;
+        var kb = size < 1024 ? size + ' B' : Math.round(size / 1024) + ' KB';
+        return '<button type="button" class="filerow" data-file="' + esc(id) + '">' +
+          '<svg width="30" height="30" viewBox="0 0 24 24" fill="#0a2e4f"><path d="M6 2h8l4 4v16H6V2zm7 1.5V7h3.5L13 3.5z"/></svg>' +
+          '<span><b>' + esc(m.name || 'File') + '</b><small>' + kb + ' · tap to download</small></span></button>';
+      }
+      default:
+        return '<div dir="auto">' + linkify(m.text || '') + '</div>';
+    }
+  }
+
+  function renderMsgs(docs){
+    var wrap = $('msgs');
+    var nearBottom = (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight) < 200;
+    msgById = {};
+    if (!docs.length){
+      wrap.innerHTML = '<p class="empty">No messages yet.</p>';
+      return;
+    }
+    var html = '';
+    var firstAt = toDate(docs[0].data.at);
+    if (firstAt){
+      var now = new Date();
+      var diff = Math.round(
+        (new Date(now.getFullYear(), now.getMonth(), now.getDate()) -
+         new Date(firstAt.getFullYear(), firstAt.getMonth(), firstAt.getDate())) / 86400000);
+      var label = diff === 0 ? 'Today' : diff === 1 ? 'Yesterday'
+        : firstAt.getDate() + '/' + (firstAt.getMonth() + 1) + '/' + firstAt.getFullYear();
+      html += '<div class="dayrow"><span class="daychip">' + label + '</span></div>';
+    }
+    docs.forEach(function(it){
+      var m = it.data;
+      msgById[it.id] = m;
+      if (m.type === 'missed'){
+        html += '<div class="row center"><span class="note-msg">📞 Missed call · ' +
+          esc(timeTxt(toDate(m.at))) + '</span></div>';
+        return;
+      }
+      /* Owner side = owner + bot (right, green); customer = left, white. */
+      var mine = (m.from === 'owner' || m.from === 'bot');
+      html += '<div class="row ' + (mine ? 'mine' : 'theirs') + '"><div class="bub">';
+      if (m.from === 'bot') html += '<span class="botchip">Assistant</span><br>';
+      if (m.replyTo && typeof m.replyTo === 'object'){
+        html += '<div class="quote"><b>' + esc(m.replyTo.fromName || '') + '</b>' +
+          esc(m.replyTo.preview || '') + '</div>';
+      }
+      html += contentHtml(it.id, m);
+      var read = currentChat && (Number(currentChat.userUnread) || 0) === 0;
+      html += '<div class="mtime">' + esc(timeTxt(toDate(m.at))) +
+        (mine ? ' <span class="ticks' + (read ? ' read' : '') + '">✓✓</span>' : '') +
+        '</div></div></div>';
+    });
+    wrap.innerHTML = html;
+    if (nearBottom || wrap.scrollTop === 0) wrap.scrollTop = wrap.scrollHeight;
+  }
+
+  $('msgs').addEventListener('click', function(e){
+    var img = e.target.closest('.msgimg');
+    if (img){ window.open(img.src, '_blank'); return; }
+    var fb = e.target.closest('[data-file]');
+    if (!fb) return;
+    var m = msgById[fb.getAttribute('data-file')];
+    if (!m || !m.data) return;
+    try {
+      var bin = atob(String(m.data));
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+      a.download = String(m.name || 'file');
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400);
+    } catch (err) {}
+  });
+
+  /* ---------------- reply (owner's name) ---------------- */
+  function setSendStatus(text, ok){
+    $('sendStatus').textContent = text || '';
+    $('sendStatus').className = ok ? 'ok' : '';
+  }
+
+  $('replyInput').addEventListener('input', function(){
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 130) + 'px';
+  });
+  $('replyInput').addEventListener('keydown', function(e){
+    if (e.key === 'Enter' && !e.shiftKey){
+      e.preventDefault();
+      $('replyForm').requestSubmit();
+    }
+  });
+
+  $('replyForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    if (!currentUid || sending) return;
+    var text = $('replyInput').value.trim();
+    if (!text) return;
+    sending = true;
+    $('sendBtn').disabled = true;
+    setSendStatus('Sending…', true);
+
+    var threadRef = db.collection('chats').doc(currentUid);
+    var msgRef = threadRef.collection('messages').doc();
+    var batch = db.batch();
+    batch.set(msgRef, { type: 'text', text: text, at: fsTS(), from: 'owner' });
+    batch.set(threadRef, {
+      lastText: text,
+      lastFrom: 'owner',
+      lastAt: fsTS(),
+      userUnread: fsInc(1),
+      sinceOwner: 0,
+      botUnlocked: false
+    }, { merge: true });
+
+    batch.commit().then(function(){
+      $('replyInput').value = '';
+      $('replyInput').style.height = 'auto';
+      setSendStatus('Sent ✓', true);
+      setTimeout(function(){ setSendStatus('', false); }, 2500);
+    }).catch(function(err){
+      /* Keep the typed text so nothing is lost; say plainly it failed. */
+      setSendStatus('Not sent (' + ((err && err.code) || 'error') + '). Check internet, press Send again.', false);
+    }).then(function(){
+      sending = false;
+      $('sendBtn').disabled = false;
+      $('replyInput').focus();
+    });
+  });
+
+  /* Explicit only: opening a thread does not clear the badge,
+     so unread work is never hidden by just looking at it. */
+  $('markReadBtn').addEventListener('click', function(){
+    if (!currentUid) return;
+    db.collection('chats').doc(currentUid).set(
+      { ownerUnread: 0, sinceOwner: 0, botUnlocked: false }, { merge: true }
+    ).catch(function(err){
+      setSendStatus('Could not mark read (' + ((err && err.code) || 'error') + ').', false);
+    });
+  });
+})();
+</script>
+</body>
+</html>
