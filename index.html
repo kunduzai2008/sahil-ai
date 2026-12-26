@@ -2928,6 +2928,12 @@
      loads 50 older at a time. Same data, same order. */
   var cvMsgLimit = 50, cvMsgLoadingOlder = false, cvMsgExhausted = false;
   var cvRenderKeep = null; /* {height, top} while older page loads */
+  /* Instant send (WhatsApp-style): a sent message is shown at
+     once from this local list, keyed by its own document id,
+     while Firestore syncs in the background. When the snapshot
+     brings the same id, the local copy is dropped — the server
+     copy takes its place, never a duplicate. */
+  var cvPendingMsgs = [], cvForceBottom = false;
   var CV_EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
   function cvShowState(name){
@@ -3466,6 +3472,11 @@
         cvMsgLoadingOlder = false;
         docs.reverse(); /* displayed oldest -> newest */
         cvMsgsCache = docs;
+        if (cvPendingMsgs.length){
+          var seen = {};
+          docs.forEach(function(it){ seen[it.id] = true; });
+          cvPendingMsgs = cvPendingMsgs.filter(function(it){ return !seen[it.id]; });
+        }
         cvRenderMsgs();
       }, function(){ cvMsgLoadingOlder = false; cvRenderKeep = null; });
   }
@@ -3785,6 +3796,7 @@
   }
   function cvRenderMsgs(){
     var wrap = $('cvMsgs');
+    var forceBottom = cvForceBottom; cvForceBottom = false;
     var prevTop = wrap.scrollTop, prevHeight = wrap.scrollHeight;
     var nearBottom = (prevHeight - prevTop - wrap.clientHeight) < 160;
     wrap.innerHTML = '';
@@ -3793,6 +3805,11 @@
       var df = it.data.deletedFor;
       return !(cvUser && Array.isArray(df) && df.indexOf(cvUser.uid) > -1);
     });
+    if (cvPendingMsgs.length){
+      var have = {};
+      visible.forEach(function(it){ have[it.id] = true; });
+      cvPendingMsgs.forEach(function(it){ if (!have[it.id]) visible.push(it); });
+    }
     if (!visible.length){
       wrap.innerHTML = '<p class="cv-empty">' + esc(S().noChats) + '</p>';
       return;
@@ -3854,7 +3871,7 @@
       h += cvContentHtml(it.id, m, mine);
       var rx = cvReactionsHtml(m);
       if (rx) h += '<div>' + rx + '</div>';
-      var ticks = mine ? ' <span class="cv-ticks' + (cvSinceOwner === 0 ? ' read' : '') + '">&#10003;&#10003;</span>' : '';
+      var ticks = mine ? ' <span class="cv-ticks' + (!m._pending && cvSinceOwner === 0 ? ' read' : '') + '">' + (m._pending ? '&#10003;' : '&#10003;&#10003;') + '</span>' : '';
       h += '<div class="cv-mtime">' + cvTimeOf(m) + ticks + '</div>';
       bub.innerHTML = h;
       var fb = bub.querySelector('[data-file]');
@@ -3883,7 +3900,7 @@
     if (cvRenderKeep && visible.length > cvRenderKeep.count){
       wrap.scrollTop = cvRenderKeep.top + (wrap.scrollHeight - cvRenderKeep.height);
       cvRenderKeep = null;
-    } else if (nearBottom || !prevHeight){
+    } else if (nearBottom || !prevHeight || forceBottom){
       wrap.scrollTop = wrap.scrollHeight;
     } else {
       /* Reading older messages: a new arrival must not yank
@@ -4027,7 +4044,22 @@
       lastText: preview, lastFrom: 'user', lastAt: fsTS(),
       ownerUnread: fsInc(1), sinceOwner: fsInc(1)
     }, { merge: true });
-    batch.commit().catch(function(){ cvFlashSend(S().chatUnavailable); });
+    /* Show the bubble NOW, before any server round trip: a local
+       copy under the same document id, stamped with the phone's
+       clock. The snapshot copy (same id) replaces it silently. */
+    var local = {};
+    Object.keys(msg).forEach(function(k){ local[k] = msg[k]; });
+    var nowD = new Date();
+    local.at = { toDate: function(){ return nowD; } };
+    local._pending = true;
+    cvPendingMsgs.push({ id: msgRef.id, data: local });
+    cvForceBottom = true;
+    cvRenderMsgs();
+    batch.commit().catch(function(){
+      cvPendingMsgs = cvPendingMsgs.filter(function(it){ return it.id !== msgRef.id; });
+      cvRenderMsgs();
+      cvFlashSend(S().chatUnavailable);
+    });
   }
   function cvSend(){
     if (!cvMainActive) return;
@@ -4332,7 +4364,7 @@
   function cvOpenActions(id, ann){
     if (!cvUser) return;
     var m = ann ? cvAnnById[id] : cvMsgById[id];
-    if (!m) return;
+    if (!m || m._pending) return; /* still syncing — no actions yet */
     cvActTarget = { id: id, ann: !!ann };
     cvBuildReactBar(m);
     if (ann){
